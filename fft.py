@@ -31,7 +31,6 @@ def get_duration(video_file):
     """
     Uses ffprobe to get the duration (in seconds) of the given video file.
     """
-    import subprocess
     cmd = [
         'ffprobe', '-v', 'error',
         '-show_entries', 'format=duration',
@@ -39,7 +38,7 @@ def get_duration(video_file):
         video_file
     ]
     try:
-        output = subprocess.check_output(cmd, stderr=subprocess.STDOUT, universal_newlines=True)
+        output = subprocess.check_output(cmd, stderr=subprocess.STDOUT, text=True)
         # Split the output into lines and take the last non-empty line.
         lines = [line.strip() for line in output.splitlines() if line.strip()]
         duration_str = lines[-1]
@@ -110,30 +109,13 @@ def make_horiz_bins(data, fft_bin_size, overlap, box_height):
         (intensity, time_coord, frequency_bin_index)
     """
     horiz_bins = {}
-    # Process the first window
-    sample_data = data[0:fft_bin_size]
-    if len(sample_data) == fft_bin_size:
-        intensities = fourier(sample_data)
-        for i in range(len(intensities)):
-            box_y = i // box_height
-            if box_y in horiz_bins:
-                horiz_bins[box_y].append((intensities[i], 0, i))
-            else:
-                horiz_bins[box_y] = [(intensities[i], 0, i)]
-    # Process subsequent windows
-    x_coord_counter = 1
     step = fft_bin_size - overlap
-    for j in range(step, len(data) - fft_bin_size + 1, step):
-        sample_data = data[j:j + fft_bin_size]
-        if len(sample_data) == fft_bin_size:
-            intensities = fourier(sample_data)
-            for k in range(len(intensities)):
-                box_y = k // box_height
-                if box_y in horiz_bins:
-                    horiz_bins[box_y].append((intensities[k], x_coord_counter, k))
-                else:
-                    horiz_bins[box_y] = [(intensities[k], x_coord_counter, k)]
-        x_coord_counter += 1
+    starts = range(0, len(data) - fft_bin_size + 1, step)
+    for time_coord, start in enumerate(starts):
+        intensities = fourier(data[start:start + fft_bin_size])
+        for index, intensity in enumerate(intensities):
+            box_y = index // box_height
+            horiz_bins.setdefault(box_y, []).append((intensity, time_coord, index))
     return horiz_bins
 
 def make_vert_bins(horiz_bins, box_width):

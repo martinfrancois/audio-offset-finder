@@ -210,3 +210,11 @@ def test_fft_extraction_failure_removes_temporary_outputs(tmp_path, monkeypatch)
     assert created
     assert not created[0].exists()
     assert not list(tmp_path.iterdir())
+
+
+def test_horizontal_bins_include_each_complete_overlapping_window(monkeypatch):
+    monkeypatch.setattr(fft, "fourier", lambda window: window[:2])
+    assert fft.make_horiz_bins([1, 2, 3], 4, 2, 2) == {}
+    assert fft.make_horiz_bins(list(range(7)), 4, 2, 2) == {
+        0: [(0, 0, 0), (1, 0, 1), (2, 1, 0), (3, 1, 1)]
+    }
