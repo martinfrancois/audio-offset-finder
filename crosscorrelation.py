@@ -20,6 +20,7 @@ should be advanced relative to file1.)
 """
 
 import argparse
+import math
 import subprocess
 import json
 import sys
@@ -457,6 +458,12 @@ def main():
         default=DEFAULT_SAMPLE_RATE,
     )
     args = parser.parse_args()
+    if not math.isfinite(args.seg_length) or args.seg_length <= 0:
+        parser.error("--seg_length must be finite and positive")
+    if args.sr <= 0:
+        parser.error("--sr must be positive")
+    if args.lang is not None and not any(code.strip() for code in args.lang.split(",")):
+        parser.error("--lang requires at least one language code")
 
     desired_langs = None
     if args.lang:

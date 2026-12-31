@@ -67,3 +67,17 @@ def test_missing_requested_language_stops_before_prompting(monkeypatch, capsys):
 
     assert error.value.code == 1
     assert "Available languages: eng" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("flag, value", [
+    ("--seg_length", "0"), ("--seg_length", "-1"), ("--seg_length", "nan"),
+    ("--seg_length", "inf"), ("--sr", "0"), ("--sr", "-1"),
+    ("--lang", ""), ("--lang", " , , "),
+])
+def test_invalid_arguments_fail_before_probing(monkeypatch, capsys, flag, value):
+    monkeypatch.setattr("sys.argv", ["crosscorrelation.py", "a.mkv", "b.mkv", flag, value])
+    monkeypatch.setattr(crosscorrelation, "get_audio_tracks", lambda *_: pytest.fail("probed file"))
+    with pytest.raises(SystemExit) as error:
+        crosscorrelation.main()
+    assert error.value.code == 2
+    assert flag in capsys.readouterr().err
