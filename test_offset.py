@@ -116,6 +116,26 @@ def test_fft_compute_delay_recovers_known_offset(delay_bins):
     assert estimated_seconds == pytest.approx(-delay_bins * fft_bin_size / sample_rate, abs=1e-9)
 
 
+@pytest.mark.parametrize("silent_first,silent_second", [(True, True), (True, False), (False, True)])
+def test_fft_compute_delay_rejects_silent_segments(silent_first, silent_second, capsys):
+    samples = np.arange(fft.DEFAULT_FFT_BIN_SIZE)
+    tone = to_int16(0.5 * np.sin(2 * np.pi * samples / fft.DEFAULT_FFT_BIN_SIZE))
+    silent = np.zeros_like(tone)
+    seg1 = silent if silent_first else tone
+    seg2 = silent if silent_second else tone
+
+    with pytest.raises(SystemExit) as error:
+        fft.compute_delay(seg1, seg2, fft.SAMPLE_RATE)
+
+    assert error.value.code == 1
+    assert "No frequency pairs found to compute delay." in capsys.readouterr().out
+
+
+def test_fft_find_bin_max_ignores_nonpositive_intensities():
+    boxes = {(0, 0): [(0.0, 0, 0), (-1.0, 0, 1), (2.0, 0, 2)]}
+    assert fft.find_bin_max(boxes, fft.DEFAULT_SAMPLES_PER_BOX) == {2: [0]}
+
+
 def test_ffprobe_reads_audio_language_tag(tmp_path):
     import subprocess
     from crosscorrelation import get_audio_tracks
