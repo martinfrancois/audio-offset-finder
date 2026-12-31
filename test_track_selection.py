@@ -92,3 +92,26 @@ def test_no_input_at_track_prompt(monkeypatch, capsys):
         crosscorrelation.prompt_for_index("Choose: ", 2)
     assert exc.value.code == 1
     assert "--lang" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("start,duration,length,expected", [
+    (0, 80, 20, 30),
+    (10, 80, 20, 40),
+    (-10, 80, 20, 20),
+    (-40, 80, 20, 0),
+    (10, None, 20, 45),
+    (0, 20, 20, 0),
+    (0, 10, 20, 0),
+    (15, 10, 20, 5),
+])
+def test_segment_start(start, duration, length, expected):
+    track = {"start_time": start, "duration": duration}
+    assert crosscorrelation.compute_segment_start(track, 100, length) == expected
+
+
+@pytest.mark.parametrize("duration", [0, -1, None])
+def test_invalid_effective_duration(duration):
+    track = {"start_time": 100, "duration": duration}
+    with pytest.raises(SystemExit) as error:
+        crosscorrelation.compute_segment_start(track, 100, 10)
+    assert error.value.code == 1
