@@ -504,9 +504,10 @@ def main():
     print("\n=== Cross-correlation results ===")
     print(f"Best lag (in samples): {best_lag}")
     print(f"Maximum correlation value: {max_corr:.2f}")
-    print(f"Computed sync delay to apply to file2's audio: {delay_ms:.0f} ms")
+    rounded_delay_ms = round(delay_ms)
+    print(f"Computed sync delay to apply to file2's audio: {rounded_delay_ms} ms")
     print("\nIn mkvtoolnix (mkvmerge), you would use:")
-    print(f"    --sync <trackID>:{int(delay_ms)}")
+    print(f"    --sync <trackID>:{rounded_delay_ms}")
     print("(A negative delay means file2's audio should be advanced relative to file1.)")
 
 

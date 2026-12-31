@@ -56,6 +56,27 @@ def test_cross_correlation_rejects_silent_segments(value, silent_first):
         compute_audio_offset(seg1, seg2, sample_rate)
 
 
+@pytest.mark.parametrize("lag, expected_ms", [(23990, -500), (5, 0), (-23990, 500)])
+def test_cross_correlation_cli_rounds_sync_delay_consistently(tmp_path, monkeypatch, capsys, lag, expected_ms):
+    import sys
+    from crosscorrelation import main
+
+    sample_rate = 48000
+    reference = make_noise(sample_rate, 2)
+    first, second = tmp_path / "first.wav", tmp_path / "second.wav"
+    wavfile.write(first, sample_rate, to_int16(reference))
+    wavfile.write(second, sample_rate, to_int16(shift(reference, lag)))
+    monkeypatch.setattr(sys, "argv", [
+        "crosscorrelation.py", str(first), str(second), "--seg_length", "2", "--sr", str(sample_rate),
+    ])
+
+    main()
+
+    lines = capsys.readouterr().out.splitlines()
+    assert f"Computed sync delay to apply to file2's audio: {expected_ms} ms" in lines
+    assert f"    --sync <trackID>:{expected_ms}" in lines
+
+
 def test_cross_correlation_cli_stops_on_a_silent_window(tmp_path, monkeypatch, capsys):
     import sys
     from crosscorrelation import main
