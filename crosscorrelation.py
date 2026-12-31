@@ -406,6 +406,7 @@ def compute_audio_offset(seg1, seg2, sample_rate):
     that should be applied to file2’s audio so that it aligns with file1’s audio.
 
     The computed lag (in samples) is converted to milliseconds.
+    Raises ValueError if either segment is silent (all samples have the same value).
 
     Note on sign: If the best correlation occurs at a positive lag (in samples),
     that means that seg2 is delayed relative to seg1. In order to align, file2's
@@ -413,6 +414,10 @@ def compute_audio_offset(seg1, seg2, sample_rate):
 
         delay_ms = - (lag * 1000 / sample_rate)
     """
+    for label, segment in (("file1", seg1), ("file2", seg2)):
+        if np.min(segment) == np.max(segment):
+            raise ValueError(f"The audio segment from {label} is silent. Try a longer segment or another track.")
+
     # Remove DC offset
     seg1 = seg1 - np.mean(seg1)
     seg2 = seg2 - np.mean(seg2)
@@ -420,10 +425,11 @@ def compute_audio_offset(seg1, seg2, sample_rate):
     # Compute full cross-correlation using FFT (efficient for long signals)
     corr = correlate(seg2, seg1, mode="full", method="fft")
     lags = correlation_lags(len(seg2), len(seg1), mode="full")
-    best_lag = lags[np.argmax(corr)]
+    best_idx = int(np.argmax(corr))
+    best_lag = lags[best_idx]
     delay_sec = - best_lag / sample_rate  # negative sign: if seg2 lags, we need to advance it
     delay_ms = delay_sec * 1000
-    return delay_ms, best_lag, corr[np.argmax(corr)]
+    return delay_ms, best_lag, corr[best_idx]
 
 
 def main():
@@ -490,7 +496,11 @@ def main():
     print(f"Extracted audio segments at {sr1} Hz with lengths: file1={len(audio1)} samples, file2={len(audio2)} samples")
 
     # Compute cross-correlation to find the offset between file2 and file1
-    delay_ms, best_lag, max_corr = compute_audio_offset(audio1, audio2, sr1)
+    try:
+        delay_ms, best_lag, max_corr = compute_audio_offset(audio1, audio2, sr1)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        sys.exit(1)
     print("\n=== Cross-correlation results ===")
     print(f"Best lag (in samples): {best_lag}")
     print(f"Maximum correlation value: {max_corr:.2f}")

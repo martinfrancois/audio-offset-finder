@@ -44,6 +44,39 @@ def test_cross_correlation_recovers_known_offset(tmp_path, delay_ms):
     assert best_lag == delay_ms * sample_rate // 1000
 
 
+@pytest.mark.parametrize("value", [0, 1234])
+@pytest.mark.parametrize("silent_first", [True, False])
+def test_cross_correlation_rejects_silent_segments(value, silent_first):
+    sample_rate = 8000
+    audio = to_int16(make_noise(sample_rate, 1))
+    silent = np.full_like(audio, value)
+    seg1, seg2 = (silent, audio) if silent_first else (audio, silent)
+
+    with pytest.raises(ValueError, match="silent"):
+        compute_audio_offset(seg1, seg2, sample_rate)
+
+
+def test_cross_correlation_cli_stops_on_a_silent_window(tmp_path, monkeypatch, capsys):
+    import sys
+    from crosscorrelation import main
+
+    source = tmp_path / "quiet-middle.wav"
+    samples = to_int16(make_noise(8000, 3))
+    samples[8000:16000] = 0
+    wavfile.write(source, 8000, samples)
+    monkeypatch.setattr(sys, "argv", [
+        "crosscorrelation.py", str(source), str(source), "--seg_length", "1", "--sr", "8000",
+    ])
+
+    with pytest.raises(SystemExit) as error:
+        main()
+
+    assert error.value.code == 1
+    output = capsys.readouterr()
+    assert "silent" in output.err
+    assert "--sync" not in output.out
+
+
 @pytest.mark.parametrize("delay_bins", [23, -10])
 def test_fft_compute_delay_recovers_known_offset(delay_bins):
     sample_rate = fft.SAMPLE_RATE
