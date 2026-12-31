@@ -56,8 +56,8 @@ for (( i=0; i<num_tracks; i++ )); do
   fi
 
   # Matroska's demuxer can report premature EOF yet exit 0, even with -xerror.
-  # The diagnostic may follow an overwrite prompt on the same line.
-  if grep -Eq '(^|Overwrite\? \[y/N\] )\[matroska,webm @ (0[xX])?[[:xdigit:]]+\] File ended prematurely( at pos\. [0-9]+ \(0x[[:xdigit:]]+\))?[[:space:]]*$' "$ffmpeg_log"; then
+  # FFmpeg 9 prefixes the demuxer with "in#0/". The message may follow an overwrite prompt.
+  if grep -Eq '(^|Overwrite\? \[y/N\] )\[(in#0/)?matroska,webm @ (0[xX])?[[:xdigit:]]+\] File ended prematurely( at pos\. [0-9]+ \(0x[[:xdigit:]]+\))?[[:space:]]*$' "$ffmpeg_log"; then
     echo "Error: '$input_file' ended prematurely; '$out' may be incomplete." >&2
     exit 1
   else

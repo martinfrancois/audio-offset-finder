@@ -200,20 +200,24 @@ def test_overwrite_prompt_is_visible_before_answer(tmp_path, answer, truncated):
         assert process.returncode == direct.returncode
 
 
+@pytest.mark.parametrize("input_prefix", ["", "in#0/"])
 @pytest.mark.parametrize("exit_code,position", [(0, ""), (0, " at pos. 9821 (0x265d)"), (37, "")])
-def test_premature_end_prevents_extracting_later_tracks(tmp_path, monkeypatch, exit_code, position):
+def test_premature_end_prevents_extracting_later_tracks(
+    tmp_path, monkeypatch, input_prefix, exit_code, position,
+):
     log_dir = tmp_path / "temporary logs"
     log_dir.mkdir()
     monkeypatch.setenv("TMPDIR", str(log_dir))
     write_stub(tmp_path, monkeypatch, "ffprobe", "printf '0\\n1\\n'\n")
+    diagnostic = f"[{input_prefix}matroska,webm @ 0xabc] File ended prematurely{position}"
     write_stub(tmp_path, monkeypatch, "ffmpeg", f"""
 printf 'normal output\\n'
-printf '[matroska,webm @ 0xabc] File ended prematurely{position}\\n' >&2
+printf '%s\\n' '{diagnostic}' >&2
 exit {exit_code}
 """)
     result = extract(tmp_path, "input.mkv")
     assert result.returncode == (exit_code or 1)
-    assert f"[matroska,webm @ 0xabc] File ended prematurely{position}" in result.stderr
+    assert diagnostic in result.stderr
     assert "normal output" in result.stdout
     assert "Extracting audio stream 1" not in result.stdout
     assert not list(log_dir.iterdir())
@@ -228,6 +232,7 @@ def test_unrelated_stderr_is_preserved_without_reporting_damage(tmp_path, monkey
 echo "File 'File ended prematurely.wav' already exists. Overwrite? [y/N]" >&2
 echo '[matroska,webm @ 0xabc] File ended prematurely in a filename' >&2
 echo '[wav @ 0xabc] File ended prematurely' >&2
+echo '[in#0/wav @ 0xabc] File ended prematurely' >&2
 echo '[metadata @ 0xabc] [matroska,webm @ 0xabc] File ended prematurely' >&2
 exit 0
 """)
@@ -237,6 +242,7 @@ exit 0
         "File 'File ended prematurely.wav' already exists. Overwrite? [y/N]",
         "[matroska,webm @ 0xabc] File ended prematurely in a filename",
         "[wav @ 0xabc] File ended prematurely",
+        "[in#0/wav @ 0xabc] File ended prematurely",
         "[metadata @ 0xabc] [matroska,webm @ 0xabc] File ended prematurely",
     ]
     assert not list(log_dir.iterdir())
