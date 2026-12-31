@@ -253,7 +253,11 @@ def print_track_list(file_label, tracks):
 
 def prompt_for_index(prompt, max_index):
     while True:
-        choice = input(prompt).strip()
+        try:
+            choice = input(prompt).strip()
+        except EOFError:
+            print("No input available. Run interactively or use --lang to narrow the selection.", file=sys.stderr)
+            sys.exit(1)
         try:
             idx = int(choice)
         except ValueError:

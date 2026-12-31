@@ -81,3 +81,14 @@ def test_invalid_arguments_fail_before_probing(monkeypatch, capsys, flag, value)
         crosscorrelation.main()
     assert error.value.code == 2
     assert flag in capsys.readouterr().err
+
+
+def test_no_input_at_track_prompt(monkeypatch, capsys):
+    def closed_input(prompt):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", closed_input)
+    with pytest.raises(SystemExit) as exc:
+        crosscorrelation.prompt_for_index("Choose: ", 2)
+    assert exc.value.code == 1
+    assert "--lang" in capsys.readouterr().err
