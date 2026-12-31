@@ -200,20 +200,20 @@ def test_overwrite_prompt_is_visible_before_answer(tmp_path, answer, truncated):
         assert process.returncode == direct.returncode
 
 
-@pytest.mark.parametrize("exit_code", [0, 37])
-def test_premature_end_prevents_extracting_later_tracks(tmp_path, monkeypatch, exit_code):
+@pytest.mark.parametrize("exit_code,position", [(0, ""), (0, " at pos. 9821 (0x265d)"), (37, "")])
+def test_premature_end_prevents_extracting_later_tracks(tmp_path, monkeypatch, exit_code, position):
     log_dir = tmp_path / "temporary logs"
     log_dir.mkdir()
     monkeypatch.setenv("TMPDIR", str(log_dir))
     write_stub(tmp_path, monkeypatch, "ffprobe", "printf '0\\n1\\n'\n")
     write_stub(tmp_path, monkeypatch, "ffmpeg", f"""
 printf 'normal output\\n'
-printf '[matroska,webm @ 0xabc] File ended prematurely\\n' >&2
+printf '[matroska,webm @ 0xabc] File ended prematurely{position}\\n' >&2
 exit {exit_code}
 """)
     result = extract(tmp_path, "input.mkv")
     assert result.returncode == (exit_code or 1)
-    assert "[matroska,webm @ 0xabc] File ended prematurely" in result.stderr
+    assert f"[matroska,webm @ 0xabc] File ended prematurely{position}" in result.stderr
     assert "normal output" in result.stdout
     assert "Extracting audio stream 1" not in result.stdout
     assert not list(log_dir.iterdir())
