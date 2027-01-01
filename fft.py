@@ -58,7 +58,7 @@ def extract_audio(video_file, start_time, seg_length, output_file):
     """
     cmd = [
         'ffmpeg', '-y',
-        '-ss', str(start_time),
+        '-ss', f'{start_time:.6f}',  # FFmpeg rejects exponents such as 2e-05
         '-t', str(seg_length),
         '-i', video_file,
         '-vn',

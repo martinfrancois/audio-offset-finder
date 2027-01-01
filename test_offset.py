@@ -300,3 +300,13 @@ def test_segment_stays_inside_audio_shorter_than_the_video(
         "-output_ts_offset", str(clock_start), str(video),
     ], check=True, timeout=30)
     assert run_cross_correlation(monkeypatch, capsys, video, video, "--seg_length", "4") == 0
+
+
+def test_tiny_seek_times_are_accepted(tmp_path):
+    from crosscorrelation import extract_audio_segment
+
+    source, output = tmp_path / "source.wav", tmp_path / "output.wav"
+    wavfile.write(source, 8000, to_int16(make_noise(8000, 1)))
+    _, audio = extract_audio_segment(str(source), 0, 0.00002, 1, 8000)
+    fft.extract_audio(str(source), 0.00002, 1, str(output))
+    assert len(audio) > 0 and output.stat().st_size > 44
