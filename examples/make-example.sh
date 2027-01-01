@@ -13,10 +13,12 @@ delay_ms=500
 
 out="${1:-examples}"
 mkdir -p "$out"
+tmpdir=$(mktemp -d)
+trap 'rm -rf -- "$tmpdir"' EXIT
 
 ffmpeg -hide_banner -loglevel error -y \
   -f lavfi -i "anoisesrc=color=pink:seed=42:duration=60:sample_rate=48000" \
-  -c:a pcm_s16le "$out/noise.wav"
+  -c:a pcm_s16le "$tmpdir/noise.wav"
 
 # Mux the noise under a gray video into $1; further arguments go to ffmpeg as output options.
 mux() {
@@ -24,7 +26,7 @@ mux() {
   shift
   ffmpeg -hide_banner -loglevel error -y \
     -f lavfi -i "color=c=gray:size=64x64:rate=5:duration=60" \
-    -i "$out/noise.wav" \
+    -i "$tmpdir/noise.wav" \
     "$@" \
     -map 0:v -map 1:a -c:v ffv1 -c:a flac \
     -metadata:s:a:0 language=eng -shortest "$target"
@@ -33,5 +35,4 @@ mux() {
 mux "$out/reference.mkv"
 mux "$out/delayed.mkv" -af "adelay=${delay_ms}|${delay_ms}"
 
-rm -f "$out/noise.wav"
 echo "Wrote $out/reference.mkv and $out/delayed.mkv (audio in delayed.mkv starts ${delay_ms} ms later)"
