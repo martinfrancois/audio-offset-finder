@@ -127,8 +127,9 @@ def test_fft_does_not_pad_priming_or_an_already_reached_start(monkeypatch, lates
     assert "aresample=first_pts=0" not in commands[0]
 
 
-@pytest.mark.parametrize("length", [1800, 30], ids=["before-audio", "inside-audio"])
-def test_container_audio_start_is_counted_once(tmp_path, monkeypatch, capsys, length):
+@pytest.mark.parametrize("length,delay", [(1800, 0.5), (30, 0.5), (1800, 8)],
+                         ids=["before-audio", "inside-audio", "after-probed-part"])
+def test_container_audio_start_is_counted_once(tmp_path, monkeypatch, capsys, length, delay):
     import subprocess
     import sys
     from crosscorrelation import main
@@ -139,7 +140,7 @@ def test_container_audio_start_is_counted_once(tmp_path, monkeypatch, capsys, le
         "anoisesrc=color=pink:seed=42:duration=60:sample_rate=48000", str(source),
     ], check=True, timeout=30)
     first, second = tmp_path / "ref.mkv", tmp_path / "late.mkv"
-    for path, offset in [(first, "0"), (second, "0.5")]:
+    for path, offset in [(first, "0"), (second, str(delay))]:
         subprocess.run([
             "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:r=5:d=60",
             "-itsoffset", offset, "-i", str(source), "-map", "0:v", "-map", "1:a",
@@ -150,9 +151,9 @@ def test_container_audio_start_is_counted_once(tmp_path, monkeypatch, capsys, le
         "crosscorrelation.py", str(first), str(second), "--seg_length", str(length),
     ])
     main()
-    assert "--sync <trackID>:-500" in capsys.readouterr().out
+    assert f"--sync <trackID>:{-delay * 1000:.0f}\n" in capsys.readouterr().out
     actual = fft.align(str(first), str(second), segment_length=length)
-    assert actual == pytest.approx(-0.5, abs=fft.DEFAULT_FFT_BIN_SIZE / fft.SAMPLE_RATE)
+    assert actual == pytest.approx(-delay, abs=fft.DEFAULT_FFT_BIN_SIZE / fft.SAMPLE_RATE)
 
 
 def test_ffprobe_reads_audio_language_tag(tmp_path):

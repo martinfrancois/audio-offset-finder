@@ -29,14 +29,21 @@ DEFAULT_BOX_WIDTH = 43
 DEFAULT_SAMPLES_PER_BOX = 7
 
 def get_timing(video_file):
-    """Probe duration and the latest audio start without changing FFmpeg's track selection."""
+    """
+    Probe duration and the latest audio start without changing FFmpeg's track selection.
+
+    The first audio packet counts too, because ffprobe reports no start, or 0, for a
+    stream that begins after the part of the file it analyzes.
+    """
     cmd = [
         'ffprobe', '-v', 'error', '-select_streams', 'a',
-        '-show_entries', 'format=duration:stream=start_time', '-of', 'json', video_file,
+        '-read_intervals', '%+#1',
+        '-show_entries', 'format=duration:stream=start_time:packet=pts_time', '-of', 'json', video_file,
     ]
     try:
         info = json.loads(subprocess.check_output(cmd, stderr=subprocess.STDOUT, text=True))
-        starts = (float(stream.get('start_time') or 0) for stream in info.get('streams', []))
+        starts = [float(stream.get('start_time') or 0) for stream in info.get('streams', [])]
+        starts += [float(packet.get('pts_time') or 0) for packet in info.get('packets', [])]
         return float(info['format']['duration']), max(starts, default=0)
     except subprocess.CalledProcessError as e:
         sys.exit(f"Error getting timing for {video_file}: {e.output}")
