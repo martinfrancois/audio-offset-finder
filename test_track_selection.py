@@ -32,13 +32,72 @@ def test_language_aliases_and_titles_pair_the_matching_audio_tracks(monkeypatch)
     assert first["commercial_key"] == second["commercial_key"] == "dts-hd"
 
 
-def test_ambiguous_codec_groups_use_one_selection_for_both_files(monkeypatch):
-    def track(index, codec):
-        return {
-            "index": index, "codec": codec, "language": "eng", "title": codec,
-            "commercial_name": codec, "commercial_key": codec.casefold(),
-        }
+def track(index, codec):
+    return {
+        "index": index, "codec": codec, "language": "eng", "title": codec,
+        "commercial_name": codec, "commercial_key": codec.casefold(),
+    }
 
+
+@pytest.mark.parametrize("empty", ["first.mkv", "second.mkv"])
+def test_no_audio_tracks_reports_the_empty_file(empty, capsys):
+    first = [] if empty == "first.mkv" else [track(1, "AAC")]
+    second = [] if empty == "second.mkv" else [track(2, "AAC")]
+    with pytest.raises(SystemExit) as error:
+        crosscorrelation.select_audio_tracks("first.mkv", "second.mkv", first, second, [])
+
+    assert error.value.code == 1
+    assert f"No audio tracks found in {empty}" in capsys.readouterr().out
+
+
+def test_distinct_single_tracks_are_selected_without_prompting(monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda _: pytest.fail("Unexpected prompt"))
+    first, second = track(1, "AAC"), track(4, "DTS")
+    assert crosscorrelation.select_audio_tracks(
+        "a.mkv", "b.mkv", [first], [second], []
+    ) == (first, second)
+
+
+def test_disjoint_groups_prompt_for_each_file(monkeypatch):
+    choices = iter(["2", "1"])
+    monkeypatch.setattr("builtins.input", lambda _: next(choices))
+    first, second = crosscorrelation.select_audio_tracks(
+        "a.mkv", "b.mkv", [track(1, "AAC"), track(3, "DTS")],
+        [track(5, "FLAC"), track(7, "Opus")], [],
+    )
+    assert (first["index"], second["index"]) == (3, 5)
+
+
+def test_duplicate_names_prompt_only_within_the_matching_group(monkeypatch):
+    choices = iter(["2"])
+    monkeypatch.setattr("builtins.input", lambda _: next(choices))
+    first, second = crosscorrelation.select_audio_tracks(
+        "a.mkv", "b.mkv", [track(1, "AAC"), track(2, "DTS"), track(3, "DTS")],
+        [track(5, "DTS")], [],
+    )
+    assert (first["index"], second["index"]) == (3, 5)
+
+
+@pytest.mark.parametrize("title,long_name,codec,expected", [
+    ("Dolby Digital (5.1)", "Dolby AC-3", "ac3", "Dolby Digital"),
+    ("  ", "Dolby AC-3", "ac3", "Dolby AC-3"),
+    (None, None, "ac3", "ac3"),
+    (None, None, None, "unknown"),
+])
+def test_commercial_name_fallbacks(title, long_name, codec, expected):
+    assert crosscorrelation.derive_commercial_name(title, "eng", long_name, codec) == expected
+
+
+def test_prompt_retries_invalid_choices(monkeypatch, capsys):
+    choices = iter(["bad", "0", "3", "2"])
+    monkeypatch.setattr("builtins.input", lambda _: next(choices))
+    assert crosscorrelation.prompt_for_index("Choose: ", 2) == 1
+    output = capsys.readouterr().out
+    assert "Please enter a number" in output
+    assert output.count("between 1 and 2") == 2
+
+
+def test_ambiguous_codec_groups_use_one_selection_for_both_files(monkeypatch):
     prompts = []
 
     def choose(prompt):
