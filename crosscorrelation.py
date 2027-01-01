@@ -182,12 +182,16 @@ def get_audio_tracks(filename):
     """
     Retrieves a list of audio streams from the given file.
     Each stream is returned as a dict with keys:
-      - index      : the actual stream index in the file
-      - codec      : codec name (e.g. aac, ac3, truehd)
-      - language   : language code (or "und" if undefined)
-      - start_time : stream start time (as a string, may be absent)
-      - duration   : stream duration (as a string, may be absent)
-      - end_time   : seconds from the container's DURATION tag, for streams without a duration
+      - index           : stream index in the file
+      - codec           : short codec name (e.g. aac, ac3, truehd) or None
+      - codec_long_name : full codec name or None
+      - language        : normalized language code or "und" if undefined
+      - title           : stream title or None
+      - commercial_name : display name derived from the title or codec, else "unknown"
+      - commercial_key  : normalized commercial name used to match tracks
+      - start_time      : stream start in seconds as a string or None
+      - duration        : stream duration in seconds as a string or None
+      - end_time        : DURATION tag converted to seconds or None
     """
     cmd = [
         "ffprobe",
