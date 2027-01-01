@@ -1,4 +1,4 @@
-# mkv-audio-sync
+# audio-offset-finder
 
 With good audio, use `crosscorrelation.py`, it is more accurate in these cases.
 
