@@ -116,6 +116,45 @@ def test_fft_compute_delay_recovers_known_offset(delay_bins):
     assert estimated_seconds == pytest.approx(-delay_bins * fft_bin_size / sample_rate, abs=1e-9)
 
 
+@pytest.mark.parametrize("latest_start,seek", [(0, 0), (-0.007, 0), (0.5, 1)])
+def test_fft_does_not_pad_priming_or_an_already_reached_start(monkeypatch, latest_start, seek):
+    import subprocess
+
+    commands = []
+    monkeypatch.setattr(subprocess, "check_output", lambda cmd, **_: commands.append(cmd))
+    fft.extract_audio("input", seek, 2, "output", latest_start)
+    assert len(commands) == 1
+    assert "aresample=first_pts=0" not in commands[0]
+
+
+@pytest.mark.parametrize("length", [1800, 30], ids=["before-audio", "inside-audio"])
+def test_container_audio_start_is_counted_once(tmp_path, monkeypatch, capsys, length):
+    import subprocess
+    import sys
+    from crosscorrelation import main
+
+    source = tmp_path / "source.wav"
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+        "anoisesrc=color=pink:seed=42:duration=60:sample_rate=48000", str(source),
+    ], check=True, timeout=30)
+    first, second = tmp_path / "ref.mkv", tmp_path / "late.mkv"
+    for path, offset in [(first, "0"), (second, "0.5")]:
+        subprocess.run([
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:r=5:d=60",
+            "-itsoffset", offset, "-i", str(source), "-map", "0:v", "-map", "1:a",
+            "-c:v", "ffv1", "-c:a", "pcm_s16le", str(path),
+        ], check=True, timeout=30)
+
+    monkeypatch.setattr(sys, "argv", [
+        "crosscorrelation.py", str(first), str(second), "--seg_length", str(length),
+    ])
+    main()
+    assert "--sync <trackID>:-500" in capsys.readouterr().out
+    actual = fft.align(str(first), str(second), segment_length=length)
+    assert actual == pytest.approx(-0.5, abs=fft.DEFAULT_FFT_BIN_SIZE / fft.SAMPLE_RATE)
+
+
 def test_ffprobe_reads_audio_language_tag(tmp_path):
     import subprocess
     from crosscorrelation import get_audio_tracks
@@ -194,13 +233,13 @@ def test_fft_extraction_failure_removes_temporary_outputs(tmp_path, monkeypatch)
 
     created = []
 
-    def failing_extract(_input, _start, _length, output):
+    def failing_extract(_input, _start, _length, output, _latest_start):
         path = Path(output)
         path.write_bytes(b"partial audio")
         created.append(path)
         raise SystemExit(1)
 
-    monkeypatch.setattr(fft, "get_duration", lambda _path: 1)
+    monkeypatch.setattr(fft, "get_timing", lambda _path: (1, 0))
     monkeypatch.setattr(fft, "extract_audio", failing_extract)
     monkeypatch.chdir(tmp_path)
 
