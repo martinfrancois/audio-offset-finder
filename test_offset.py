@@ -230,3 +230,34 @@ def test_fft_uses_a_common_window_for_unequal_durations(tmp_path, long_first):
     files = (long_file, short_file) if long_first else (short_file, long_file)
 
     assert fft.align(*files, segment_length=4) == pytest.approx(0)
+
+
+@pytest.mark.parametrize("long_first", [True, False])
+def test_cross_correlation_centers_on_shared_audio(tmp_path, monkeypatch, capsys, long_first):
+    import sys
+    from crosscorrelation import main
+
+    source = make_noise(8000, 20)
+    long_path, short_path = tmp_path / "long.wav", tmp_path / "short.wav"
+    wavfile.write(long_path, 8000, to_int16(source))
+    wavfile.write(short_path, 8000, to_int16(shift(source[:5 * 8000], 800)))
+    files = (long_path, short_path) if long_first else (short_path, long_path)
+    monkeypatch.setattr(sys, "argv", [
+        "crosscorrelation.py", *map(str, files), "--seg_length", "4", "--sr", "8000",
+    ])
+
+    main()
+
+    output = capsys.readouterr().out
+    assert "starting at 0.50 s" in output
+    assert f"--sync <trackID>:{-100 if long_first else 100}" in output
+
+
+def test_shared_segment_respects_track_bounds(capsys):
+    from crosscorrelation import compute_segment_start
+
+    first = {"start_time": "2", "duration": "8"}
+    assert compute_segment_start(first, 20, 2, other=({"start_time": "4"}, 15)) == 6
+    with pytest.raises(SystemExit, match="1"):
+        compute_segment_start(first, 20, 2, other=({"start_time": "10"}, 15))
+    assert "do not overlap" in capsys.readouterr().err
