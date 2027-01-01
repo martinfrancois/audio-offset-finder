@@ -380,7 +380,7 @@ def extract_audio_segment(filename, track_index, seg_start, seg_length=DEFAULT_S
     cmd = [
         "ffmpeg",
         "-hide_banner", "-loglevel", "error", "-xerror",
-        "-ss", str(seg_start),
+        "-ss", f"{seg_start:.6f}",  # FFmpeg rejects exponents such as 2e-05
         "-t", str(seg_length),
         "-i", filename,
         "-map", f"0:{track_index}",
