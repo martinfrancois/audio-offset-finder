@@ -59,13 +59,13 @@ def test_distinct_single_tracks_are_selected_without_prompting(monkeypatch):
 
 
 def test_disjoint_groups_prompt_for_each_file(monkeypatch):
-    choices = iter(["2", "1"])
+    choices = iter(["2", "2"])
     monkeypatch.setattr("builtins.input", lambda _: next(choices))
     first, second = crosscorrelation.select_audio_tracks(
         "a.mkv", "b.mkv", [track(1, "AAC"), track(3, "DTS")],
         [track(5, "FLAC"), track(7, "Opus")], [],
     )
-    assert (first["index"], second["index"]) == (3, 5)
+    assert (first["index"], second["index"]) == (3, 7)
 
 
 def test_duplicate_names_prompt_only_within_the_matching_group(monkeypatch):
