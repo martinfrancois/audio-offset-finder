@@ -299,33 +299,31 @@ def select_audio_tracks(file1_label, file2_label, tracks1, tracks2, desired_lang
     return track1, track2
 
 
-def compute_segment_start(track_info, file_duration, seg_length=DEFAULT_SEG_LENGTH):
-    """
-    Given a track info dictionary and the overall file duration, compute the start time
-    for a segment extracted from the middle of the track.
-
-    We choose a segment of length seg_length seconds (default DEFAULT_SEG_LENGTH).
-    The segment will start at: (start_time + effective_duration/2) - seg_length/2, but not less than 0.
-
-    If the track's own duration is missing, the overall file duration is used as a fallback.
-    """
-    # Use track start_time if provided, otherwise assume 0.
+def track_bounds(track_info, file_duration):
+    """Return start and end in seconds, falling back to the container end."""
     start = float(track_info.get("start_time") or 0)
-    if track_info.get("duration") is not None:
-        dur = float(track_info.get("duration"))
-    else:
-        # Fallback: assume the audio track spans from 'start' to the overall file duration.
-        dur = file_duration - start
-
-    if dur <= 0:
+    duration = track_info.get("duration")
+    end = file_duration if duration is None else start + float(duration)
+    if end <= start:
         print("Unable to determine audio track duration.")
         sys.exit(1)
-    mid = start + dur / 2
-    seg_start = max(0, mid - seg_length / 2)
-    # Ensure the segment does not extend beyond the track's effective duration.
-    if seg_start + seg_length > start + dur:
-        seg_start = max(0, start + dur - seg_length)
-    return seg_start
+    return start, end
+
+
+def compute_segment_start(track_info, file_duration, seg_length=DEFAULT_SEG_LENGTH, *, other=None):
+    """Center on a single track or the time range common to two tracks."""
+    start, end = track_bounds(track_info, file_duration)
+    if other is None:
+        # For a short single track, back up so the segment ends with the track.
+        return max(0, min((start + end - seg_length) / 2, end - seg_length))
+
+    other_start, other_end = track_bounds(*other)
+    start = max(0, start, other_start)
+    end = min(end, other_end)
+    if end <= start:
+        print("The selected audio tracks do not overlap.", file=sys.stderr)
+        sys.exit(1)
+    return start + max(0, end - start - seg_length) / 2
 
 
 def extract_audio_segment(filename, track_index, seg_start, seg_length=DEFAULT_SEG_LENGTH,
@@ -456,10 +454,11 @@ def main():
 
     # Get overall file durations as fallback for track durations.
     file1_duration = get_file_duration(args.file1)
-
-    # Compute the segment start time for the first track (middle segment of length args.seg_length)
-    seg_start = compute_segment_start(track1, file1_duration, args.seg_length)
-    print(f"\nFile1: extracting {args.seg_length:.0f} sec segment starting at {seg_start:.2f} s")
+    file2_duration = get_file_duration(args.file2)
+    seg_start = compute_segment_start(
+        track1, file1_duration, args.seg_length, other=(track2, file2_duration)
+    )
+    print(f"\nExtracting {args.seg_length:.0f} sec segments starting at {seg_start:.2f} s")
 
     # Extract the segments using ffmpeg
     sr1, audio1 = extract_audio_segment(args.file1, track1["index"], seg_start, args.seg_length, args.sr)
