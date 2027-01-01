@@ -11,8 +11,10 @@ to compute the offset between them.
 Usage:
     python3 crosscorrelation.py file1.mkv file2.mkv [--lang eng,fra]
 
-If --lang is provided, only audio streams whose language tag matches one of the
-comma-separated codes are considered. Otherwise, the first audio track from each file is used.
+Without --lang, all audio tracks are considered. With --lang, only tracks
+matching one of the comma-separated language codes or its aliases are considered.
+Tracks are paired by commercial name. If no names match, each file is handled
+separately. You are prompted when several matching names or tracks remain.
 
 The computed delay (in milliseconds) is the value you will supply to mkvtoolnix’s
 --sync option for file2’s audio track. (A negative delay means that file2's audio
