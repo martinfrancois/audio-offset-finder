@@ -145,6 +145,37 @@ def get_file_duration(filename):
         sys.exit(1)
 
 
+def parse_duration_tag(value):
+    """Return the seconds in a Matroska DURATION tag such as 00:01:30.500000000, or None."""
+    try:
+        hours, minutes, seconds = str(value).split(":")
+        return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+    except ValueError:
+        return None
+
+
+def get_track_times(filename, track):
+    """
+    Return start_time and end_time in seconds from the container start, which FFmpeg seeks from.
+
+    The first packet is read because ffprobe reports no start, or 0, for a stream
+    that begins after the part of the file it analyzes.
+    """
+    output = run_ffprobe([
+        "ffprobe", "-v", "error", "-select_streams", str(track["index"]), "-read_intervals", "%+#1",
+        "-show_entries", "packet=pts_time:format=start_time", "-of", "json", filename,
+    ])
+    data = json.loads(output)
+    packets = data.get("packets") or [{}]
+    start = packets[0].get("pts_time") or track.get("start_time") or 0
+    container_start = float(data.get("format", {}).get("start_time") or 0)
+    end = track.get("end_time")
+    return {
+        "start_time": float(start) - container_start,
+        "end_time": None if end is None else end - container_start,
+    }
+
+
 def get_audio_tracks(filename):
     """
     Retrieves a list of audio streams from the given file.
@@ -154,12 +185,13 @@ def get_audio_tracks(filename):
       - language   : language code (or "und" if undefined)
       - start_time : stream start time (as a string, may be absent)
       - duration   : stream duration (as a string, may be absent)
+      - end_time   : seconds from the container's DURATION tag, for streams without a duration
     """
     cmd = [
         "ffprobe",
         "-v", "error",
         "-select_streams", "a",
-        "-show_entries", "stream=index,codec_name,codec_long_name,start_time,duration:stream_tags=language,title",
+        "-show_entries", "stream=index,codec_name,codec_long_name,start_time,duration:stream_tags=language,title,DURATION",
         "-of", "json",
         filename,
     ]
@@ -187,6 +219,7 @@ def get_audio_tracks(filename):
                 "commercial_key": normalize_commercial_key(commercial_name),
                 "start_time": stream.get("start_time"),   # may be None
                 "duration": stream.get("duration"),         # may be None
+                "end_time": parse_duration_tag(tags.get("duration")),
             })
         return audio_streams
     except (KeyError, ValueError) as e:
@@ -303,7 +336,12 @@ def track_bounds(track_info, file_duration):
     """Return start and end in seconds, falling back to the container end."""
     start = float(track_info.get("start_time") or 0)
     duration = track_info.get("duration")
+    end_tag = track_info.get("end_time")
     end = file_duration if duration is None else start + float(duration)
+    # ffprobe can report the container's duration for a track that starts late.
+    # FFmpeg tags the end, mkvmerge the length. Neither is past the track's end.
+    if end_tag is not None and end_tag > start:
+        end = min(end, end_tag)
     if end <= start:
         print("Unable to determine audio track duration.")
         sys.exit(1)
@@ -455,6 +493,8 @@ def main():
     # Get overall file durations as fallback for track durations.
     file1_duration = get_file_duration(args.file1)
     file2_duration = get_file_duration(args.file2)
+    track1.update(get_track_times(args.file1, track1))
+    track2.update(get_track_times(args.file2, track2))
     seg_start = compute_segment_start(
         track1, file1_duration, args.seg_length, other=(track2, file2_duration)
     )

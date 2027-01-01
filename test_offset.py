@@ -261,3 +261,42 @@ def test_shared_segment_respects_track_bounds(capsys):
     with pytest.raises(SystemExit, match="1"):
         compute_segment_start(first, 20, 2, other=({"start_time": "10"}, 15))
     assert "do not overlap" in capsys.readouterr().err
+
+
+def run_cross_correlation(monkeypatch, capsys, *arguments):
+    import sys
+    from crosscorrelation import main
+
+    monkeypatch.setattr(sys, "argv", ["crosscorrelation.py", *map(str, arguments), "--sr", "8000"])
+    main()
+    return int(capsys.readouterr().out.split("--sync <trackID>:")[1].split()[0])
+
+
+def test_late_container_clock_does_not_hide_the_overlap(tmp_path, monkeypatch, capsys):
+    import subprocess
+
+    source, recording = tmp_path / "source.wav", tmp_path / "recording.ts"
+    wavfile.write(source, 8000, to_int16(make_noise(8000, 10)))
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-i", str(source), "-af", "adelay=300", "-c:a", "ac3", "-ar", "48000",
+        "-output_ts_offset", "2000", str(recording),
+    ], check=True, timeout=30)
+    assert run_cross_correlation(monkeypatch, capsys, source, recording) == pytest.approx(-300, abs=10)
+    assert run_cross_correlation(monkeypatch, capsys, recording, source) == pytest.approx(300, abs=10)
+
+
+@pytest.mark.parametrize("audio_start,clock_start", [(0, 0), (8, 0), (0, 20)])
+def test_segment_stays_inside_audio_shorter_than_the_video(
+    tmp_path, monkeypatch, capsys, audio_start, clock_start
+):
+    import subprocess
+
+    source, video = tmp_path / "source.wav", tmp_path / "video.mkv"
+    wavfile.write(source, 8000, to_int16(make_noise(8000, 5)))
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:r=5:d=60",
+        "-itsoffset", str(audio_start), "-i", str(source),
+        "-map", "0:v", "-map", "1:a", "-c:v", "ffv1", "-c:a", "flac",
+        "-output_ts_offset", str(clock_start), str(video),
+    ], check=True, timeout=30)
+    assert run_cross_correlation(monkeypatch, capsys, video, video, "--seg_length", "4") == 0
