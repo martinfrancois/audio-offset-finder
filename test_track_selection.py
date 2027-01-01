@@ -231,3 +231,14 @@ def test_invalid_effective_duration(duration):
     with pytest.raises(SystemExit) as error:
         crosscorrelation.compute_segment_start(track, 100, 10)
     assert error.value.code == 1
+
+
+def test_language_aliases_and_prefixes_are_consistent():
+    aliases = crosscorrelation.LANGUAGE_ALIASES
+    prefixes = crosscorrelation.LANGUAGE_PREFIXES
+    assert aliases.keys() == prefixes.keys()
+    for code, group in aliases.items():
+        assert code in group
+        for alias in group:
+            assert crosscorrelation.language_aliases(alias) == group
+            assert prefixes[alias] == prefixes[code]

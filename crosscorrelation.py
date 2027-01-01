@@ -45,62 +45,25 @@ def run_ffprobe(cmd):
         sys.exit(1)
 
 
-LANGUAGE_ALIASES = {
-    "eng": {"eng", "en"},
-    "en": {"eng", "en"},
-    "ger": {"ger", "deu", "de"},
-    "deu": {"ger", "deu", "de"},
-    "de": {"ger", "deu", "de"},
-    "fra": {"fra", "fre", "fr"},
-    "fre": {"fra", "fre", "fr"},
-    "fr": {"fra", "fre", "fr"},
-    "spa": {"spa", "es"},
-    "es": {"spa", "es"},
-    "ita": {"ita", "it"},
-    "it": {"ita", "it"},
-    "jpn": {"jpn", "ja"},
-    "ja": {"jpn", "ja"},
-    "zho": {"zho", "chi", "zh"},
-    "chi": {"zho", "chi", "zh"},
-    "zh": {"zho", "chi", "zh"},
-    "kor": {"kor", "ko"},
-    "ko": {"kor", "ko"},
-    "por": {"por", "pt"},
-    "pt": {"por", "pt"},
-    "rus": {"rus", "ru"},
-    "ru": {"rus", "ru"},
-    "nld": {"nld", "dut", "nl"},
-    "dut": {"nld", "dut", "nl"},
-    "nl": {"nld", "dut", "nl"},
-}
+LANGUAGE_GROUPS = (
+    (("eng", "en"), ("english",)),
+    (("ger", "deu", "de"), ("german", "deutsch")),
+    (("fra", "fre", "fr"), ("french", "francais", "français")),
+    (("spa", "es"), ("spanish", "espanol", "español")),
+    (("ita", "it"), ("italian", "italiano")),
+    (("jpn", "ja"), ("japanese",)),
+    (("zho", "chi", "zh"), ("chinese",)),
+    (("kor", "ko"), ("korean",)),
+    (("por", "pt"), ("portuguese", "portugues", "português")),
+    (("rus", "ru"), ("russian",)),
+    (("nld", "dut", "nl"), ("dutch", "nederlands")),
+)
 
+LANGUAGE_ALIASES = {
+    code: set(aliases) for aliases, _ in LANGUAGE_GROUPS for code in aliases
+}
 LANGUAGE_PREFIXES = {
-    "eng": ["english"],
-    "en": ["english"],
-    "ger": ["german", "deutsch"],
-    "deu": ["german", "deutsch"],
-    "de": ["german", "deutsch"],
-    "fra": ["french", "francais", "français"],
-    "fre": ["french", "francais", "français"],
-    "fr": ["french", "francais", "français"],
-    "spa": ["spanish", "espanol", "español"],
-    "es": ["spanish", "espanol", "español"],
-    "ita": ["italian", "italiano"],
-    "it": ["italian", "italiano"],
-    "jpn": ["japanese"],
-    "ja": ["japanese"],
-    "zho": ["chinese"],
-    "chi": ["chinese"],
-    "zh": ["chinese"],
-    "kor": ["korean"],
-    "ko": ["korean"],
-    "por": ["portuguese", "portugues", "português"],
-    "pt": ["portuguese", "portugues", "português"],
-    "rus": ["russian"],
-    "ru": ["russian"],
-    "nld": ["dutch", "nederlands"],
-    "dut": ["dutch", "nederlands"],
-    "nl": ["dutch", "nederlands"],
+    code: list(prefixes) for aliases, prefixes in LANGUAGE_GROUPS for code in aliases
 }
 
 
