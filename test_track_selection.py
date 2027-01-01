@@ -32,6 +32,63 @@ def test_language_aliases_and_titles_pair_the_matching_audio_tracks(monkeypatch)
     assert first["commercial_key"] == second["commercial_key"] == "dts-hd"
 
 
+@pytest.mark.parametrize("native,english,lang1,lang2,desired,codec,key", [
+    ("Français DTS-HD (5.1)", "French DTS-HD (5.1)", "fra", "fre", "fr", "dts", "dts-hd"),
+    ("FRANCAIS: DTS-HD", "French DTS-HD", "fr", "fra", "fre", "dts", "dts-hd"),
+    ("Español AC3", "Spanish AC3", "spa", "es", "es", "ac3", "ac3"),
+    ("Espanol - AC3", "Spanish AC3", "es", "spa", "spa", "ac3", "ac3"),
+    ("Português AAC", "Portuguese AAC", "por", "pt", "pt", "aac", "aac"),
+    ("Portugues AAC", "Portuguese AAC", "pt", "por", "por", "aac", "aac"),
+    ("Nederlands FLAC", "Dutch FLAC", "nld", "dut", "nl", "flac", "flac"),
+])
+def test_native_language_names_pair_without_prompt(
+    monkeypatch, native, english, lang1, lang2, desired, codec, key
+):
+    def stream(index, language, title, codec_name):
+        return {
+            "index": index, "codec_name": codec_name,
+            "tags": {"language": language, "title": title},
+        }
+
+    streams = {
+        "reference.mkv": [
+            stream(1, lang1, native, codec),
+            stream(2, lang1, "Opus", "opus"),
+            stream(3, "eng", "English TrueHD", "truehd"),
+        ],
+        "other.mkv": [
+            stream(4, lang2, "MP3", "mp3"),
+            stream(5, lang2, english, codec),
+            stream(6, "eng", "English TrueHD", "truehd"),
+        ],
+    }
+    monkeypatch.setattr(
+        crosscorrelation, "run_ffprobe", lambda command: json.dumps({"streams": streams[command[-1]]})
+    )
+    monkeypatch.setattr("builtins.input", lambda _: pytest.fail("An unambiguous pair must not prompt"))
+
+    first, second = crosscorrelation.select_audio_tracks(
+        "reference.mkv", "other.mkv",
+        crosscorrelation.get_audio_tracks("reference.mkv"),
+        crosscorrelation.get_audio_tracks("other.mkv"),
+        [desired],
+    )
+
+    assert (first["index"], second["index"]) == (1, 5)
+    assert first["commercial_key"] == second["commercial_key"] == key
+
+
+@pytest.mark.parametrize("title,language,expected", [
+    ("Français DTS-HD", "eng", "Français DTS-HD"),
+    ("Españolito AC3", "spa", "Españolito AC3"),
+    ("AAC Português", "por", "AAC Português"),
+    ("Nederlands FLAC", "eng", "Nederlands FLAC"),
+    ("Original DTS-HD", "fra", "Original DTS-HD"),
+])
+def test_language_prefix_does_not_strip_unrelated_title_text(title, language, expected):
+    assert crosscorrelation.derive_commercial_name(title, language, None, "dts") == expected
+
+
 def track(index, codec):
     return {
         "index": index, "codec": codec, "language": "eng", "title": codec,
