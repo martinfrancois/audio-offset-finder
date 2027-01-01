@@ -240,7 +240,7 @@ def test_fft_extraction_failure_removes_temporary_outputs(tmp_path, monkeypatch)
         created.append(path)
         raise SystemExit(1)
 
-    monkeypatch.setattr(fft, "get_timing", lambda _path: (1, 0))
+    monkeypatch.setattr(fft, "get_timing", lambda _path: (1, 0, 0))
     monkeypatch.setattr(fft, "extract_audio", failing_extract)
     monkeypatch.chdir(tmp_path)
 
@@ -350,3 +350,26 @@ def test_tiny_seek_times_are_accepted(tmp_path):
     _, audio = extract_audio_segment(str(source), 0, 0.00002, 1, 8000)
     fft.extract_audio(str(source), 0.00002, 1, str(output))
     assert len(audio) > 0 and output.stat().st_size > 44
+
+
+@pytest.mark.parametrize("clock", [0, 2000])
+def test_fft_transport_stream_audio_gap(tmp_path, clock):
+    import subprocess
+
+    source, recording = tmp_path / "noise.wav", tmp_path / "late.ts"
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+        "anoisesrc=color=pink:seed=42:duration=40:sample_rate=48000", str(source),
+    ], check=True, timeout=30)
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:r=5:d=40",
+        "-itsoffset", "0.5", "-i", str(source), "-map", "0:v", "-map", "1:a",
+        "-c:v", "mpeg2video", "-c:a", "mp2", "-output_ts_offset", str(clock), str(recording),
+    ], check=True, timeout=30)
+
+    tolerance = fft.DEFAULT_FFT_BIN_SIZE / fft.SAMPLE_RATE
+    for length in (fft.DEFAULT_SEGMENT_LENGTH, 30):
+        delay = fft.align(str(source), str(recording), segment_length=length)
+        assert delay == pytest.approx(-0.5, abs=tolerance)
+        reverse = fft.align(str(recording), str(source), segment_length=length)
+        assert reverse == pytest.approx(0.5, abs=tolerance)

@@ -30,7 +30,7 @@ DEFAULT_SAMPLES_PER_BOX = 7
 
 def get_timing(video_file):
     """
-    Probe duration and the latest audio start without changing FFmpeg's track selection.
+    Return duration, latest audio start and minimum seek time, in seconds.
 
     The first audio packet counts too, because ffprobe reports no start, or 0, for a
     stream that begins after the part of the file it analyzes.
@@ -38,13 +38,22 @@ def get_timing(video_file):
     cmd = [
         'ffprobe', '-v', 'error', '-select_streams', 'a',
         '-read_intervals', '%+#1',
-        '-show_entries', 'format=duration:stream=start_time:packet=pts_time', '-of', 'json', video_file,
+        '-show_entries', 'format=duration,start_time,format_name:stream=start_time:packet=pts_time', '-of', 'json', video_file,
     ]
     try:
         info = json.loads(subprocess.check_output(cmd, stderr=subprocess.STDOUT, text=True))
         starts = [float(stream.get('start_time') or 0) for stream in info.get('streams', [])]
         starts += [float(packet.get('pts_time') or 0) for packet in info.get('packets', [])]
-        return float(info['format']['duration']), max(starts, default=0)
+        container = info['format']
+        latest = max(starts, default=0)
+        # With video disabled, FFmpeg rebases MPEG-TS timestamps to the first
+        # audio packet. Seek both inputs past that gap instead of padding it.
+        # Seek times are relative to the container, not the transport clock.
+        earliest_seek = 0
+        if container.get('format_name') == 'mpegts':
+            latest -= float(container.get('start_time') or 0)
+            earliest_seek = max(0, latest)
+        return float(container['duration']), latest, earliest_seek
     except subprocess.CalledProcessError as e:
         sys.exit(f"Error getting timing for {video_file}: {e.output}")
     except (KeyError, ValueError, TypeError) as e:
@@ -243,10 +252,10 @@ def align(video1, video2, segment_length=DEFAULT_SEGMENT_LENGTH,
          peaks, matches them between file1 (reference) and file2, and converts the
          most common time offset (in units of FFT windows) into seconds.
     """
-    duration1, latest1 = get_timing(video1)
-    duration2, latest2 = get_timing(video2)
+    duration1, latest1, seek1 = get_timing(video1)
+    duration2, latest2, seek2 = get_timing(video2)
     common_duration = min(duration1, duration2)
-    start = max((common_duration - segment_length) / 2, 0)
+    start = max((common_duration - segment_length) / 2, seek1, seek2)
 
     # Separate temporary paths avoid collisions between equal input basenames
     # and leave files in the working directory untouched.
