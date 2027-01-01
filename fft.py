@@ -11,6 +11,7 @@ Usage:
 """
 
 import argparse
+import json
 import subprocess
 import math
 import numpy as np
@@ -27,30 +28,23 @@ DEFAULT_BOX_HEIGHT = 512
 DEFAULT_BOX_WIDTH = 43
 DEFAULT_SAMPLES_PER_BOX = 7
 
-def get_duration(video_file):
-    """
-    Uses ffprobe to get the duration (in seconds) of the given video file.
-    """
+def get_timing(video_file):
+    """Probe duration and the latest audio start without changing FFmpeg's track selection."""
     cmd = [
-        'ffprobe', '-v', 'error',
-        '-show_entries', 'format=duration',
-        '-of', 'default=noprint_wrappers=1:nokey=1',
-        video_file
+        'ffprobe', '-v', 'error', '-select_streams', 'a',
+        '-show_entries', 'format=duration:stream=start_time', '-of', 'json', video_file,
     ]
     try:
-        output = subprocess.check_output(cmd, stderr=subprocess.STDOUT, text=True)
-        # Split the output into lines and take the last non-empty line.
-        lines = [line.strip() for line in output.splitlines() if line.strip()]
-        duration_str = lines[-1]
-        return float(duration_str)
+        info = json.loads(subprocess.check_output(cmd, stderr=subprocess.STDOUT, text=True))
+        starts = (float(stream.get('start_time') or 0) for stream in info.get('streams', []))
+        return float(info['format']['duration']), max(starts, default=0)
     except subprocess.CalledProcessError as e:
-        print(f"Error getting duration for {video_file}: {e.output}")
-        sys.exit(1)
-    except ValueError as e:
-        print(f"Error converting duration output to float: '{output}'. {e}")
-        sys.exit(1)
+        sys.exit(f"Error getting timing for {video_file}: {e.output}")
+    except (KeyError, ValueError, TypeError) as e:
+        sys.exit(f"Invalid timing for {video_file}: {e}")
 
-def extract_audio(video_file, start_time, seg_length, output_file):
+
+def extract_audio(video_file, start_time, seg_length, output_file, latest_start=0):
     """
     Extracts a segment of the audio from video_file using ffmpeg.
     The segment begins at start_time (in seconds) and lasts for seg_length seconds.
@@ -62,11 +56,17 @@ def extract_audio(video_file, start_time, seg_length, output_file):
         '-t', str(seg_length),
         '-i', video_file,
         '-vn',
+    ]
+    # If any track starts late, let the selected stream's actual timestamps
+    # determine how much silence (if any) is missing after the seek.
+    if latest_start > start_time:
+        cmd.extend(['-af', 'aresample=first_pts=0'])
+    cmd.extend([
         '-ac', '1',
         '-ar', str(SAMPLE_RATE),
         '-f', 'wav',
         output_file
-    ]
+    ])
     try:
         subprocess.check_output(cmd, stderr=subprocess.STDOUT)
     except subprocess.CalledProcessError as e:
@@ -236,7 +236,9 @@ def align(video1, video2, segment_length=DEFAULT_SEGMENT_LENGTH,
          peaks, matches them between file1 (reference) and file2, and converts the
          most common time offset (in units of FFT windows) into seconds.
     """
-    common_duration = min(get_duration(video1), get_duration(video2))
+    duration1, latest1 = get_timing(video1)
+    duration2, latest2 = get_timing(video2)
+    common_duration = min(duration1, duration2)
     start = max((common_duration - segment_length) / 2, 0)
 
     # Separate temporary paths avoid collisions between equal input basenames
@@ -246,9 +248,9 @@ def align(video1, video2, segment_length=DEFAULT_SEGMENT_LENGTH,
         wav2 = os.path.join(directory, "other.wav")
 
         print(f"Extracting {segment_length:.0f} s segment from {video1} starting at {start:.2f}s -> {wav1}")
-        extract_audio(video1, start, segment_length, wav1)
+        extract_audio(video1, start, segment_length, wav1, latest1)
         print(f"Extracting {segment_length:.0f} s segment from {video2} starting at {start:.2f}s -> {wav2}")
-        extract_audio(video2, start, segment_length, wav2)
+        extract_audio(video2, start, segment_length, wav2, latest2)
 
         raw_audio1, rate1 = read_audio(wav1)
         raw_audio2, rate2 = read_audio(wav2)
