@@ -144,6 +144,8 @@ def find_bin_max(boxes, maxes_per_box):
     for key in boxes:
         max_intensities = []
         for item in boxes[key]:
+            if item[0] <= 0:
+                continue  # Silent bins provide no frequency feature.
             if len(max_intensities) < maxes_per_box:
                 max_intensities.append(item)
             else:
