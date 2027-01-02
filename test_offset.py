@@ -191,7 +191,8 @@ def test_ffmpeg_segment_has_exact_samples_without_wav_warnings(tmp_path, sample_
 
 
 @pytest.mark.parametrize("malformed", [False, True], ids=["truncated", "malformed"])
-def test_ffmpeg_rejects_invalid_audio(tmp_path, malformed, capsys):
+@pytest.mark.parametrize("method", ["crosscorrelation", "fft"])
+def test_ffmpeg_rejects_invalid_audio(tmp_path, malformed, method, capsys):
     from crosscorrelation import extract_audio_segment
 
     source = tmp_path / "broken.wav"
@@ -202,11 +203,17 @@ def test_ffmpeg_rejects_invalid_audio(tmp_path, malformed, capsys):
         source.write_bytes(source.read_bytes()[:8044])
 
     with pytest.raises(SystemExit) as error:
-        extract_audio_segment(str(source), 0, 0, seg_length=1, sample_rate=8000)
+        if method == "fft":
+            fft.extract_audio(str(source), 0, 1, str(tmp_path / "out.wav"))
+        else:
+            extract_audio_segment(str(source), 0, 0, seg_length=1, sample_rate=8000)
 
     assert error.value.code == 1
     output = capsys.readouterr()
-    assert str(source) in output.out + output.err
+    assert not output.out
+    assert str(source) in output.err
+    assert "ffmpeg version" not in output.err
+    assert "b'" not in output.err and 'b"' not in output.err
 
 
 def test_fft_alignment_keeps_equal_basenames_separate(tmp_path, monkeypatch):
