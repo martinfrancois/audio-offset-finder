@@ -67,7 +67,7 @@ def extract_audio(video_file, start_time, seg_length, output_file, latest_start=
     The audio is converted to mono WAV at SAMPLE_RATE.
     """
     cmd = [
-        'ffmpeg', '-y',
+        'ffmpeg', '-hide_banner', '-loglevel', 'error', '-xerror', '-y',
         '-ss', f'{start_time:.6f}',  # FFmpeg rejects exponents such as 2e-05
         '-t', str(seg_length),
         '-i', video_file,
@@ -84,9 +84,9 @@ def extract_audio(video_file, start_time, seg_length, output_file, latest_start=
         output_file
     ])
     try:
-        subprocess.check_output(cmd, stderr=subprocess.STDOUT)
+        subprocess.check_output(cmd, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
     except subprocess.CalledProcessError as e:
-        print(f"Error extracting audio from {video_file}:\n{e.output}")
+        print(f"Error extracting audio from {video_file}:\n{e.output.strip()}", file=sys.stderr)
         sys.exit(1)
     return output_file
 
